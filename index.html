@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#ff2a6d" id="metaTheme" />
+  <title>ColorTorch — Senter Warna-Warni</title>
+  <style>
+    :root {
+      --bg-color: #ff2a6d;
+      --ui-bg: rgba(15, 15, 20, 0.72);
+      --ui-border: rgba(255, 255, 255, 0.16);
+      --text-main: #ffffff;
+      --text-muted: rgba(255, 255, 255, 0.7);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-color);
+      transition: background-color 0.25s ease;
+    }
+
+    /* Layar Utama Pemancar Cahaya */
+    #lightCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      cursor: pointer;
+    }
+
+    /* Indikator Petunjuk Ketuk */
+    #tapHint {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 16px) + 16px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      background: rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      pointer-events: none;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+      white-space: nowrap;
+    }
+
+    /* Panel Kontrol Bawah */
+    #controlPanel {
+      position: fixed;
+      left: 14px;
+      right: 14px;
+      bottom: calc(env(safe-area-inset-bottom, 16px) + 14px);
+      z-index: 20;
+      background: var(--ui-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--ui-border);
+      border-radius: 26px;
+      padding: 18px;
+      color: var(--text-main);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      max-width: 460px;
+      margin: 0 auto;
+    }
+
+    /* Mode Bersih (Sembunyikan UI) */
+    body.ui-hidden #controlPanel {
+      opacity: 0;
+      transform: translateY(120%);
+      pointer-events: none;
+    }
+
+    body.ui-hidden #tapHint {
+      opacity: 0;
+      transform: translate(-50%, -20px);
+    }
+
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .app-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-badge {
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      color: #a7f3d0;
+      font-weight: 600;
+    }
+
+    .section-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Grid Warna Preset */
+    .color-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .color-btn {
+      aspect-ratio: 1;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .color-btn:active {
+      transform: scale(0.9);
+    }
+
+    .color-btn.active {
+      border: 3px solid #ffffff;
+      transform: scale(1.08);
+      box-shadow: 0 0 12px rgba(255, 255, 255, 0.6);
+    }
+
+    /* Custom Color Input tersembunyi di balik tombol pelangi */
+    .custom-picker-wrap {
+      background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red);
+    }
+
+    #customColor {
+      opacity: 0;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    /* Mode Cahaya */
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .mode-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #fff;
+      padding: 9px 6px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .mode-btn.active {
+      background: #ffffff;
+      color: #111116;
+      border-color: #ffffff;
+      box-shadow: 0 4px 14px rgba(255, 255, 255, 0.25);
+    }
+
+    /* Slider Kontrol */
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .slider-row span {
+      font-size: 12px;
+      min-width: 72px;
+      color: var(--text-muted);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.2);
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #ffffff;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    }
+
+    .btn-fullscreen {
+      margin-top: 14px;
+      width: 100%;
+      padding: 11px;
+      border-radius: 14px;
+      border: none;
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-fullscreen:active {
+      background: rgba(255, 255, 255, 0.28);
+    }
+  </style>
+</head>
+<body>
+
+  <div id="lightCanvas"></div>
+
+  <div id="tapHint">Ketuk layar di mana saja untuk sembunyikan tombol</div>
+
+  <div id="controlPanel">
+    <div class="header-row">
+      <div class="app-title">🔦 Senter Warna</div>
+      <div class="status-badge" id="wakeStatus">Layar Aktif</div>
+    </div>
+
+    <div class="section-label">
+      <span>Pilih Warna</span>
+      <span id="hexLabel">#FF2A6D</span>
+    </div>
+    <div class="color-grid" id="colorGrid">
+      <button class="color-btn active" data-color="#ff2a6d" style="background:#ff2a6d" title="Cyber Pink"></button>
+      <button class="color-btn" data-color="#ffffff" style="background:#ffffff" title="Putih Terang"></button>
+      <button class="color-btn" data-color="#ff9e00" style="background:#ff9e00" title="Sunset Warm"></button>
+      <button class="color-btn" data-color="#05d9e8" style="background:#05d9e8" title="Ocean Cyan"></button>
+      <button class="color-btn" data-color="#39ff14" style="background:#39ff14" title="Neon Green"></button>
+      <button class="color-btn" data-color="#9d4edd" style="background:#9d4edd" title="Ultraviolet"></button>
+      <label class="color-btn custom-picker-wrap" title="Warna Bebas">
+        <input type="color" id="customColor" value="#ff2a6d" />
+      </label>
+    </div>
+
+    <div class="section-label"><span>Mode Efek Cahaya</span></div>
+    <div class="mode-grid" id="modeGrid">
+      <button class="mode-btn active" data-mode="solid">☀️ Solid</button>
+      <button class="mode-btn" data-mode="rainbow">🌈 Pelangi</button>
+      <button class="mode-btn" data-mode="strobe">⚡ Disco</button>
+      <button class="mode-btn" data-mode="candle">🕯️ Lilin</button>
+      <button class="mode-btn" data-mode="police">🚨 Sirine</button>
+      <button class="mode-btn" data-mode="sos">🆘 SOS</button>
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-row">
+        <span>Intensitas</span>
+        <input type="range" id="brightnessSlider" min="15" max="100" value="100" />
+      </div>
+      <div class="slider-row" id="speedRow" style="display:none;">
+        <span>Kecepatan</span>
+        <input type="range" id="speedSlider" min="1" max="10" value="5" />
+      </div>
+    </div>
+
+    <button class="btn-fullscreen" id="hideUiBtn">👁️ Mode Layar Penuh (Sembunyikan Menu)</button>
+  </div>
+
+  <script>
+    const lightCanvas = document.getElementById('lightCanvas');
+    const colorBtns = document.querySelectorAll('.color-btn[data-color]');
+    const customColorInput = document.getElementById('customColor');
+    const hexLabel = document.getElementById('hexLabel');
+    const metaTheme = document.getElementById('metaTheme');
+    const modeBtns = document.querySelectorAll('.mode-btn');
+    const brightnessSlider = document.getElementById('brightnessSlider');
+    const speedSlider = document.getElementById('speedSlider');
+    const speedRow = document.getElementById('speedRow');
+    const hideUiBtn = document.getElementById('hideUiBtn');
+    const wakeStatus = document.getElementById('wakeStatus');
+
+    let currentColor = '#ff2a6d';
+    let currentMode = 'solid';
+    let brightness = 100;
+    let speed = 5;
+    let animTimer = null;
+    let hue = 0;
+    let toggleState = false;
+    let sosStep = 0;
+
+    // Pola SOS dalam milidetik (3 pendek, 3 panjang, 3 pendek)
+    const sosPattern = [
+      200, 200, 200, 200, 200, 500,
+      600, 200, 600, 200, 600, 500,
+      200, 200, 200, 200, 200, 1200
+    ];
+
+    function applyColor(color) {
+      document.documentElement.style.setProperty('--bg-color', color);
+      document.body.style.backgroundColor = color;
+      lightCanvas.style.backgroundColor = color;
+      lightCanvas.style.opacity = brightness / 100;
+      metaTheme.setAttribute('content', color);
+    }
+
+    function stopEffects() {
+      if (animTimer) {
+        clearInterval(animTimer);
+        clearTimeout(animTimer);
+        animTimer = null;
+      }
+      document.body.style.transition = 'background-color 0.25s ease';
+    }
+
+    function startMode(mode) {
+      stopEffects();
+      currentMode = mode;
+      speedRow.style.display = (mode === 'solid' || mode === 'sos') ? 'none' : 'flex';
+
+      if (mode === 'solid') {
+        applyColor(currentColor);
+      } 
+      else if (mode === 'rainbow') {
+        document.body.style.transition = 'none';
+        const intervalMs = Math.max(15, 70 - speed * 6);
+        animTimer = setInterval(() => {
+          hue = (hue + 2) % 360;
+          const hsl = `hsl(${hue}, 100%, 52%)`;
+          applyColor(hsl);
+        }, intervalMs);
+      } 
+      else if (mode === 'strobe') {
+        document.body.style.transition = 'none';
+        const intervalMs = Math.max(45, 320 - speed * 27);
+        animTimer = setInterval(() => {
+          toggleState = !toggleState;
+          applyColor(toggleState ? currentColor : '#000000');
+        }, intervalMs);
+      } 
+      else if (mode === 'candle') {
+        document.body.style.transition = 'background-color 0.12s ease';
+        const intervalMs = Math.max(70, 220 - speed * 14);
+        animTimer = setInterval(() => {
+          const flicker = 0.72 + Math.random() * 0.28;
+          lightCanvas.style.opacity = (brightness / 100) * flicker;
+          const warmShift = Math.floor(130 + Math.random() * 45);
+          applyColor(`rgb(255, ${warmShift}, 15)`);
+        }, intervalMs);
+      } 
+      else if (mode === 'police') {
+        document.body.style.transition = 'none';
+        const intervalMs = Math.max(70, 340 - speed * 27);
+        animTimer = setInterval(() => {
+          toggleState = !toggleState;
+          applyColor(toggleState ? '#ff0022' : '#0055ff');
+        }, intervalMs);
+      } 
+      else if (mode === 'sos') {
+        document.body.style.transition = 'none';
+        sosStep = 0;
+        const runSos = () => {
+          const isOn = sosStep % 2 === 0;
+          applyColor(isOn ? currentColor : '#000000');
+          const delay = sosPattern[sosStep];
+          sosStep = (sosStep + 1) % sosPattern.length;
+          animTimer = setTimeout(runSos, delay);
+        };
+        runSos();
+      }
+    }
+
+    // Event Pilihan Warna Preset
+    colorBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        colorBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentColor = btn.dataset.color;
+        hexLabel.textContent = currentColor.toUpperCase();
+        customColorInput.value = currentColor;
+        if (currentMode === 'candle') startMode('solid');
+        else startMode(currentMode);
+      });
+    });
+
+    // Event Color Picker Bebas
+    customColorInput.addEventListener('input', (e) => {
+      colorBtns.forEach(b => b.classList.remove('active'));
+      currentColor = e.target.value;
+      hexLabel.textContent = currentColor.toUpperCase();
+      if (currentMode === 'candle') startMode('solid');
+      else startMode(currentMode);
+    });
+
+    // Event Pilihan Mode
+    modeBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        modeBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        startMode(btn.dataset.mode);
+      });
+    });
+
+    // Slider Intensitas & Kecepatan
+    brightnessSlider.addEventListener('input', (e) => {
+      brightness = e.target.value;
+      lightCanvas.style.opacity = brightness / 100;
+    });
+
+    speedSlider.addEventListener('input', (e) => {
+      speed = Number(e.target.value);
+      startMode(currentMode);
+    });
+
+    // Sembunyikan / Tampilkan UI saat layar diketuk
+    function toggleUI() {
+      document.body.classList.toggle('ui-hidden');
+    }
+
+    lightCanvas.addEventListener('click', toggleUI);
+    hideUiBtn.addEventListener('click', () => {
+      document.body.classList.add('ui-hidden');
+    });
+
+    // Screen Wake Lock API (Jaga layar agar tidak mati otomatis)
+    let wakeLock = null;
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLock = await navigator.wakeLock.request('screen');
+          wakeStatus.textContent = 'Anti-Sleep ON';
+        }
+      } catch (err) {
+        wakeStatus.textContent = 'Mode Standar';
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        requestWakeLock();
+      }
+    });
+
+    // Inisialisasi Awal
+    applyColor(currentColor);
+    requestWakeLock();
+  </script>
+</body>
+</html>
